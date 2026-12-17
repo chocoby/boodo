@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request' || !github.event.deleted
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable fmt --check
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - run: cargo +stable test --locked
+      - name: Package binary
+        if: github.ref_type == 'tag'
+        run: |
+          cargo +stable build --locked --release
+          target/release/boodo --help
+          target=$(rustc +stable -vV | awk '/^host:/ {print $2}')
+          COPYFILE_DISABLE=1 tar -czf "boodo-${target}.tar.gz" LICENSE -C target/release boodo
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: boodo-${{ matrix.os }}
+          path: boodo-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: check
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: boodo-*
+          merge-multiple: true
+          path: dist
+      - name: Publish GitHub Release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          archives=(boodo-*.tar.gz)
+          test "${#archives[@]}" -eq 4
+          sha256sum "${archives[@]}" > SHA256SUMS
+          gh release create --verify-tag --generate-notes -- "$GITHUB_REF_NAME" "${archives[@]}" SHA256SUMS
