@@ -1,22 +1,27 @@
 # boodo
 
 A compact terminal dashboard for macOS and Linux. It shows local time,
-the 1-minute load average, the hostname, and receive (↓) and transmit (↑)
-speeds on the default network interface.
+the 1-minute load average, the hostname, and network speeds on the default interface.
+
+The name "boodo" comes from ボード (bōdo), the Japanese word for "board".
 
 <img src="docs/screenshot.png" width="336" alt="boodo showing the time, load average, and network speeds on demo.local">
 
+## Install
+
+Download the archive for your system from the [latest GitHub release](https://github.com/chocoby/boodo/releases/latest).
+
+Extract the archive and move the `boodo` binary to a directory on your `PATH`,
+such as `~/.local/bin`.
+
 ## Usage
 
-Build and run from the repository root with Rust and Cargo installed.
-
 ```sh
-cargo build --release --locked
-./target/release/boodo
+boodo
 ```
 
-Use `./target/release/boodo --update-terminal-title` to show the time and load in the
-terminal title (e.g. `22:10 1.23`).
+Use `boodo --update-terminal-title` to show the time and load in the terminal
+title (e.g. `22:10 1.23`).
 
 Press `q` or `Ctrl+C` to quit.
 
