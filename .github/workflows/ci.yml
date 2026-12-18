@@ -61,4 +61,8 @@ jobs:
           archives=(boodo-*.tar.gz)
           test "${#archives[@]}" -eq 4
           sha256sum "${archives[@]}" > SHA256SUMS
-          gh release create --verify-tag --generate-notes -- "$GITHUB_REF_NAME" "${archives[@]}" SHA256SUMS
+          if gh release view -- "$GITHUB_REF_NAME" > /dev/null; then
+            gh release upload -- "$GITHUB_REF_NAME" "${archives[@]}" SHA256SUMS
+          else
+            gh release create --verify-tag --generate-notes -- "$GITHUB_REF_NAME" "${archives[@]}" SHA256SUMS
+          fi
