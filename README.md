@@ -1,11 +1,12 @@
 # boodo
 
 A compact terminal dashboard for macOS and Linux. It shows local time,
-the 1-minute load average, the hostname, and network speeds on the default interface.
+the 1-minute load average, available memory, the hostname, and network speeds
+on the default interface.
 
 The name "boodo" comes from ボード (bōdo), the Japanese word for "board".
 
-<img src="docs/screenshot.png" width="336" alt="boodo showing the time, load average, and network speeds on demo.local">
+<img src="docs/screenshot.png" width="336" alt="boodo showing the time, load average, available memory, and network speeds on demo.local">
 
 ## Install
 
