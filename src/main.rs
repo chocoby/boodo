@@ -70,6 +70,7 @@ fn run(mut terminal: ratatui::DefaultTerminal, mut title: Option<&mut Title>) ->
     let hostname = metrics::hostname();
     let mut meter = metrics::Meter::default();
     let mut load = None;
+    let mut mem = None;
     let mut ticks = 0;
     loop {
         let now = Local::now();
@@ -77,6 +78,7 @@ fn run(mut terminal: ratatui::DefaultTerminal, mut title: Option<&mut Title>) ->
             Instant::now() + Duration::from_nanos(1_000_000_000 - u64::from(now.nanosecond()));
         if ticks == 0 {
             load = metrics::load();
+            mem = metrics::memory();
         }
         if let Some(title) = &mut title {
             title.update(&mut io::stdout(), now.time(), load)?;
@@ -84,7 +86,7 @@ fn run(mut terminal: ratatui::DefaultTerminal, mut title: Option<&mut Title>) ->
         ticks = (ticks + 1) % 5;
         let rates = meter.update(network::sample(), Instant::now());
         loop {
-            terminal.draw(|f| ui::render(f, &hostname, now.naive_local(), load, rates))?;
+            terminal.draw(|f| ui::render(f, &hostname, now.naive_local(), load, mem, rates))?;
             while Instant::now() < deadline
                 && event::poll(deadline.saturating_duration_since(Instant::now()))?
             {

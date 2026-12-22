@@ -13,3 +13,4 @@ ratatui = { version = "0.29", default-features = false, features = ["crossterm"]
 [target.'cfg(target_os = "macos")'.dependencies]
 system-configuration-sys = "0.6"
 core-foundation = "0.9"
+mach2 = "0.8"

@@ -16,6 +16,57 @@ pub fn load() -> Option<f64> {
     (unsafe { libc::getloadavg(&mut value, 1) } == 1).then_some(value)
 }
 
+/// Returns available memory in bytes, or None when it cannot be determined.
+pub fn memory() -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    return macos_memory();
+    #[cfg(target_os = "linux")]
+    return linux_memory();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    return None;
+}
+
+#[cfg(target_os = "macos")]
+fn macos_memory() -> Option<u64> {
+    // Available pages approximate Activity Monitor's "Free" + "Inactive"
+    // (reclaimable cache): everything that is neither used nor active.
+    let mut stats: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
+    let mut count = libc::HOST_VM_INFO64_COUNT;
+    // SAFETY: host_statistics64 writes vm_statistics64_data_t to stats and
+    // sets count to the number of integer_t values written.
+    if unsafe {
+        libc::host_statistics64(
+            mach2::mach_init::mach_host_self(),
+            libc::HOST_VM_INFO64,
+            (&mut stats as *mut libc::vm_statistics64_data_t).cast(),
+            &mut count,
+        )
+    } != 0
+    {
+        return None;
+    }
+    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    if page <= 0 {
+        return None;
+    }
+    let page = page as u64;
+    let free = u64::from(stats.free_count).saturating_mul(page);
+    let inactive = u64::from(stats.inactive_count).saturating_mul(page);
+    Some(free.saturating_add(inactive))
+}
+
+#[cfg(target_os = "linux")]
+fn linux_memory() -> Option<u64> {
+    let table = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let kb = |key: &str| -> Option<u64> {
+        table.lines().find_map(|line| {
+            let mut fields = line.split_whitespace();
+            (fields.next()? == key).then(|| fields.next()?.parse().ok())?
+        })
+    };
+    kb("MemAvailable:")?.checked_mul(1024)
+}
+
 pub struct Sample {
     pub name: String,
     pub rx: u64,

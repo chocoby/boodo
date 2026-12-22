@@ -27,15 +27,35 @@ pub fn format_load(load: Option<f64>) -> String {
     load.map_or_else(|| "--".into(), |v| format!("{v:.2}"))
 }
 
+pub fn format_memory(bytes: Option<u64>) -> String {
+    let Some(mut value) = bytes.map(|b| b as f64) else {
+        return "--".into();
+    };
+    let mut unit = "B";
+    for next in ["kB", "MB", "GB", "TB"] {
+        if value.round() < 1000. {
+            break;
+        }
+        value /= 1000.;
+        unit = next;
+    }
+    if value < 9.95 && unit != "B" {
+        format!("{value:.1} {unit}")
+    } else {
+        format!("{value:.0} {unit}")
+    }
+}
+
 pub fn render(
     frame: &mut Frame,
     hostname: &str,
     now: NaiveDateTime,
     load: Option<f64>,
+    memory: Option<u64>,
     rates: Option<[f64; 2]>,
 ) {
     let area = frame.area();
-    let mut lines = Vec::with_capacity(7);
+    let mut lines = Vec::with_capacity(8);
     if area.height >= 5 {
         lines.push(Line::from(now.format("%Y-%m-%d").to_string()));
     }
@@ -47,6 +67,7 @@ pub fn render(
     }
     let load = format_load(load);
     lines.push(Line::from(load.light_cyan().bold()));
+    lines.push(Line::from(format_memory(memory).light_cyan().bold()));
 
     let mut width = 10;
     if area.height >= 6 {
@@ -82,8 +103,17 @@ mod tests {
             .unwrap()
             .and_hms_opt(22, 0, 39)
             .unwrap();
-        term.draw(|f| render(f, "dummy.local", now, Some(1.23), Some([8_200., 1_000.])))
-            .unwrap();
+        term.draw(|f| {
+            render(
+                f,
+                "dummy.local",
+                now,
+                Some(1.23),
+                Some(10_000_000_000),
+                Some([8_200., 1_000.]),
+            )
+        })
+        .unwrap();
         term.backend()
             .buffer()
             .content
@@ -103,20 +133,30 @@ mod tests {
     }
 
     #[test]
+    fn memory_units() {
+        assert_eq!(format_memory(None), "--");
+        assert_eq!(format_memory(Some(999)), "999 B");
+        assert_eq!(format_memory(Some(1_000)), "1.0 kB");
+        assert_eq!(format_memory(Some(10_000_000_000)), "10 GB");
+        assert_eq!(format_memory(Some(1_000_000_000_000)), "1.0 TB");
+    }
+
+    #[test]
     fn vertical_layout() {
         let expected = [
             "2026-12-17",
             "22:00:39",
             "---",
             "1.23",
+            "10 GB",
             "dummy.local",
             "↓ 8.2 kB/s",
             "↑ 1.0 kB/s",
         ];
-        for (w, h) in [(11, 7), (64, 18)] {
+        for (w, h) in [(11, 8), (64, 18)] {
             let screen = view(w, h);
             let rows: Vec<_> = screen.lines().map(str::trim_end).collect();
-            let top = usize::from((h - 7) / 2);
+            let top = usize::from((h - 8) / 2);
             let indent = " ".repeat(usize::from((w - 11) / 2));
             for (i, text) in expected.iter().enumerate() {
                 assert_eq!(rows[top + i], format!("{indent}{text}"));
@@ -133,21 +173,33 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
+            rows(7),
+            [
+                "2026-12-17",
+                "22:00:39",
+                "---",
+                "1.23",
+                "10 GB",
+                "dummy.loca",
+                "↓ 8.2 kB/s"
+            ]
+        );
+        assert_eq!(
             rows(6),
             [
                 "2026-12-17",
                 "22:00:39",
                 "1.23",
+                "10 GB",
                 "dummy.loca",
-                "↓ 8.2 kB/s",
-                "↑ 1.0 kB/s"
+                "↓ 8.2 kB/s"
             ]
         );
         assert_eq!(
             rows(5),
-            ["2026-12-17", "22:00:39", "1.23", "↓ 8.2 kB/s", "↑ 1.0 kB/s"]
+            ["2026-12-17", "22:00:39", "1.23", "10 GB", "↓ 8.2 kB/s"]
         );
-        assert_eq!(rows(4), ["22:00:39", "1.23", "↓ 8.2 kB/s", "↑ 1.0 kB/s"]);
+        assert_eq!(rows(4), ["22:00:39", "1.23", "10 GB", "↓ 8.2 kB/s"]);
         assert_eq!(rows(1), ["22:00:39"]);
     }
 }
