@@ -29,8 +29,10 @@ jobs:
       - name: Package binary
         if: github.ref_type == 'tag'
         run: |
+          export BOODO_VERSION="${GITHUB_REF_NAME#v}"
           cargo +stable build --locked --release
           target/release/boodo --help
+          test "$(target/release/boodo --version)" = "boodo $BOODO_VERSION"
           target=$(rustc +stable -vV | awk '/^host:/ {print $2}')
           COPYFILE_DISABLE=1 tar -czf "boodo-${target}.tar.gz" LICENSE -C target/release boodo
       - uses: actions/upload-artifact@v7

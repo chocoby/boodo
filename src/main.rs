@@ -18,7 +18,7 @@ use std::{
 const USAGE: &str = concat!(
     "Usage: ",
     env!("CARGO_BIN_NAME"),
-    " [--update-terminal-title]"
+    " [--update-terminal-title] [--version]"
 );
 
 fn main() -> io::Result<()> {
@@ -26,9 +26,13 @@ fn main() -> io::Result<()> {
     for arg in std::env::args_os().skip(1) {
         if arg == "--update-terminal-title" {
             title = Some(Title::default());
+        } else if arg == "--version" {
+            let version = option_env!("BOODO_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+            println!("{} {version}", env!("CARGO_BIN_NAME"));
+            return Ok(());
         } else if arg == "-h" || arg == "--help" {
             println!(
-                "{USAGE}\n\n  --update-terminal-title  Show local time and 1-minute load in the terminal title (22:10 1.23)"
+                "{USAGE}\n\n  --update-terminal-title  Show local time and 1-minute load in the terminal title (22:10 1.23)\n  --version                Print the version and exit"
             );
             return Ok(());
         } else {
