@@ -33,16 +33,20 @@ fn macos_memory() -> Option<u64> {
     let mut stats: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
     let mut count = libc::HOST_VM_INFO64_COUNT;
     // SAFETY: host_statistics64 writes vm_statistics64_data_t to stats and
-    // sets count to the number of integer_t values written.
-    if unsafe {
-        libc::host_statistics64(
-            mach2::mach_init::mach_host_self(),
+    // sets count to the number of integer_t values written. Release the
+    // send right acquired by mach_host_self even if the query fails.
+    let result = unsafe {
+        let host = mach2::mach_init::mach_host_self();
+        let result = libc::host_statistics64(
+            host,
             libc::HOST_VM_INFO64,
             (&mut stats as *mut libc::vm_statistics64_data_t).cast(),
             &mut count,
-        )
-    } != 0
-    {
+        );
+        mach2::mach_port::mach_port_deallocate(mach2::traps::mach_task_self(), host);
+        result
+    };
+    if result != 0 {
         return None;
     }
     let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
