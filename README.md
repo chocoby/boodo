@@ -25,6 +25,21 @@ title (e.g. `22:10 1.23`).
 
 Press `q` or `Ctrl+C` to quit.
 
+## Development
+
+Install the latest stable [Rust toolchain](https://rustup.rs/) with Cargo.
+From the repository root, build and run boodo in debug mode:
+
+```sh
+cargo run
+```
+
+To enable terminal title updates, pass the option after `--`:
+
+```sh
+cargo run -- --update-terminal-title
+```
+
 ## License
 
 [MIT](LICENSE)
