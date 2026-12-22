@@ -2,9 +2,9 @@ use chrono::NaiveDateTime;
 use ratatui::{
     Frame,
     layout::Rect,
-    style::Stylize,
+    style::{Color, Stylize},
     text::{Line, Span},
-    widgets::Paragraph,
+    widgets::{Paragraph, Sparkline},
 };
 
 fn rate(mut value: f64) -> String {
@@ -51,11 +51,12 @@ pub fn render(
     hostname: &str,
     now: NaiveDateTime,
     load: Option<f64>,
+    load_history: &[Option<u64>],
     memory: Option<u64>,
     rates: Option<[f64; 2]>,
 ) {
     let area = frame.area();
-    let mut lines = Vec::with_capacity(8);
+    let mut lines = Vec::with_capacity(9);
     if area.height >= 5 {
         lines.push(Line::from(now.format("%Y-%m-%d").to_string()));
     }
@@ -67,6 +68,7 @@ pub fn render(
     }
     let load = format_load(load);
     lines.push(Line::from(load.light_cyan().bold()));
+    let load_row = lines.len() - 1;
     lines.push(Line::from(format_memory(memory).light_cyan().bold()));
 
     let mut width = 10;
@@ -85,10 +87,27 @@ pub fn render(
     }
 
     let width = area.width.min(width);
+    // Only the last `width` samples are visible, so select the window
+    // before scaling: older spikes must not affect the bar heights.
+    let start = load_history.len().saturating_sub(usize::from(width));
+    let visible = &load_history[start..];
+    let show_sparkline = area.height >= 9 && visible.iter().filter(|v| v.is_some()).count() >= 2;
+    if show_sparkline {
+        lines.insert(load_row + 1, Line::from(""));
+    }
+
     let height = area.height.min(lines.len() as u16);
     let x = area.x + (area.width - width) / 2;
     let y = area.y + (area.height - height) / 2;
     frame.render_widget(Paragraph::new(lines), Rect::new(x, y, width, height));
+    if show_sparkline {
+        let sparkline = Sparkline::default()
+            .data(visible)
+            .light_cyan()
+            .absent_value_symbol("·")
+            .absent_value_style(Color::DarkGray);
+        frame.render_widget(sparkline, Rect::new(x, y + (load_row + 1) as u16, width, 1));
+    }
 }
 
 #[cfg(test)]
@@ -98,6 +117,10 @@ mod tests {
     use ratatui::{Terminal, backend::TestBackend};
 
     fn view(w: u16, h: u16) -> String {
+        view_with_history(w, h, &[])
+    }
+
+    fn view_with_history(w: u16, h: u16, load_history: &[Option<u64>]) -> String {
         let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
         let now = NaiveDate::from_ymd_opt(2026, 12, 17)
             .unwrap()
@@ -109,6 +132,7 @@ mod tests {
                 "dummy.local",
                 now,
                 Some(1.23),
+                load_history,
                 Some(10_000_000_000),
                 Some([8_200., 1_000.]),
             )
@@ -201,5 +225,95 @@ mod tests {
         );
         assert_eq!(rows(4), ["22:00:39", "1.23", "10 GB", "↓ 8.2 kB/s"]);
         assert_eq!(rows(1), ["22:00:39"]);
+    }
+
+    fn sparkline_row(w: u16, h: u16, load_history: &[Option<u64>]) -> Option<String> {
+        let screen = view_with_history(w, h, load_history);
+        let rows: Vec<_> = screen.lines().map(str::trim_end).collect();
+        rows.get(4).map(|r| r.trim_start().to_string())
+    }
+
+    #[test]
+    fn sparkline_appears_under_load_at_height_9() {
+        let history = [Some(0), Some(100), Some(200), Some(123)];
+        let screen = view_with_history(11, 9, &history);
+        let rows: Vec<_> = screen.lines().map(str::trim_end).collect();
+        assert_eq!(rows[3].trim(), "1.23");
+        assert_eq!(rows[4].trim(), "▄█▄");
+        assert_eq!(rows[5].trim(), "10 GB");
+        assert_eq!(rows[8].trim(), "↑ 1.0 kB/s");
+    }
+
+    #[test]
+    fn sparkline_hidden_below_height_9_and_with_few_valid_samples() {
+        let history = [Some(0), Some(100), Some(200), Some(123)];
+        assert_eq!(sparkline_row(11, 8, &history), Some("10 GB".to_string()));
+        assert_eq!(
+            sparkline_row(11, 9, &[Some(123), None]),
+            Some("10 GB".to_string())
+        );
+        assert_eq!(
+            sparkline_row(11, 9, &[Some(123)]),
+            Some("10 GB".to_string())
+        );
+    }
+
+    #[test]
+    fn sparkline_visibility_uses_visible_window_only() {
+        // Width 1 can never show two samples.
+        assert_eq!(
+            sparkline_row(1, 9, &[Some(100), Some(200)]),
+            Some("1".to_string())
+        );
+        // Valid samples outside the visible window do not count.
+        assert_eq!(
+            sparkline_row(2, 9, &[Some(100), None, Some(200)]),
+            Some("10".to_string())
+        );
+        assert_eq!(
+            sparkline_row(2, 9, &[None, Some(100), Some(200)]),
+            Some("▄█".to_string())
+        );
+        assert_eq!(
+            sparkline_row(3, 9, &[None, None, None]),
+            Some("10".to_string())
+        );
+    }
+
+    #[test]
+    fn sparkline_block_is_centered_in_tall_pane() {
+        let history = [Some(0), Some(100), Some(200), Some(123)];
+        let screen = view_with_history(64, 18, &history);
+        let rows: Vec<_> = screen.lines().map(str::trim_end).collect();
+        let indent = " ".repeat(26);
+        assert_eq!(rows[7], format!("{indent}1.23"));
+        assert_eq!(rows[8], format!("{indent} ▄█▄"));
+        assert_eq!(rows[12], format!("{indent}↑ 1.0 kB/s"));
+    }
+
+    #[test]
+    fn all_zero_history_reserves_blank_sparkline_row() {
+        let screen = view_with_history(11, 9, &[Some(0), Some(0)]);
+        let rows: Vec<_> = screen.lines().map(str::trim_end).collect();
+        assert_eq!(rows[4], "");
+        assert_eq!(rows[5].trim(), "10 GB");
+    }
+
+    #[test]
+    fn sparkline_shows_missing_marker_for_none() {
+        let history = [Some(100), Some(200), None];
+        assert_eq!(sparkline_row(11, 9, &history), Some("▄█·".to_string()));
+    }
+
+    #[test]
+    fn sparkline_keeps_newest_samples_and_scales_by_visible_window() {
+        let mut history = vec![Some(10_000)];
+        history.extend((1..=12).map(|i| Some(i * 100)));
+        // Width 10 shows only the last 10 samples (300..=1200); the old
+        // spike must not flatten them.
+        assert_eq!(
+            sparkline_row(10, 9, &history),
+            Some("▂▂▃▄▄▅▆▆▇█".to_string())
+        );
     }
 }
