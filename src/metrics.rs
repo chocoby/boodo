@@ -71,6 +71,29 @@ fn linux_memory() -> Option<u64> {
     kb("MemAvailable:")?.checked_mul(1024)
 }
 
+/// Bounded history of load samples, one entry per sampling interval.
+/// Values are scaled by 100 (0.01 resolution, matching the displayed
+/// format); a failed sample keeps its slot as `None`.
+#[derive(Default)]
+pub struct History {
+    samples: Vec<Option<u64>>,
+}
+
+impl History {
+    pub const CAPACITY: usize = 60;
+
+    pub fn push(&mut self, load: Option<f64>) {
+        if self.samples.len() == Self::CAPACITY {
+            self.samples.remove(0);
+        }
+        self.samples.push(load.map(|v| (v * 100.0).round() as u64));
+    }
+
+    pub fn as_slice(&self) -> &[Option<u64>] {
+        &self.samples
+    }
+}
+
 pub struct Sample {
     pub name: String,
     pub rx: u64,
@@ -101,6 +124,29 @@ impl Meter {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn history_scales_and_keeps_none_slots() {
+        let mut h = History::default();
+        h.push(Some(1.23));
+        h.push(None);
+        h.push(Some(0.0));
+        assert_eq!(h.as_slice(), [Some(123), None, Some(0)]);
+    }
+
+    #[test]
+    fn history_evicts_oldest_beyond_capacity() {
+        let mut h = History::default();
+        for i in 0..=History::CAPACITY {
+            h.push(Some(i as f64));
+        }
+        assert_eq!(h.as_slice().len(), History::CAPACITY);
+        assert_eq!(h.as_slice().first(), Some(&Some(100)));
+        assert_eq!(
+            h.as_slice().last(),
+            Some(&Some(History::CAPACITY as u64 * 100))
+        );
+    }
 
     #[test]
     fn rates_reset_and_recover() {
