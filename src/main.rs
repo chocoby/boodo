@@ -11,7 +11,11 @@ use chrono::{Local, NaiveTime, Timelike};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use crossterm::{execute, terminal::SetTitle};
 use std::{
-    io,
+    io::{self, IsTerminal},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -41,7 +45,13 @@ fn main() -> io::Result<()> {
         }
     }
 
-    let result = ratatui::try_init().and_then(|terminal| run(terminal, title.as_mut()));
+    if !io::stdout().is_terminal() {
+        return Err(io::Error::other("boodo requires a terminal on stdout"));
+    }
+
+    let terminate = Arc::new(AtomicBool::new(false));
+    signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&terminate))?;
+    let result = ratatui::try_init().and_then(|terminal| run(terminal, title.as_mut(), &terminate));
     if title.is_some_and(|t| !t.last.is_empty()) {
         let _ = execute!(io::stdout(), SetTitle(""));
     }
@@ -70,14 +80,18 @@ impl Title {
     }
 }
 
-fn run(mut terminal: ratatui::DefaultTerminal, mut title: Option<&mut Title>) -> io::Result<()> {
+fn run(
+    mut terminal: ratatui::DefaultTerminal,
+    mut title: Option<&mut Title>,
+    terminate: &AtomicBool,
+) -> io::Result<()> {
     let hostname = metrics::hostname();
     let mut meter = metrics::Meter::default();
     let mut load_history = metrics::History::default();
     let mut load = None;
     let mut mem = None;
     let mut ticks = 0;
-    loop {
+    while !terminate.load(Ordering::Relaxed) {
         let now = Local::now();
         let deadline =
             Instant::now() + Duration::from_nanos(1_000_000_000 - u64::from(now.nanosecond()));
@@ -124,6 +138,7 @@ fn run(mut terminal: ratatui::DefaultTerminal, mut title: Option<&mut Title>) ->
             }
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]

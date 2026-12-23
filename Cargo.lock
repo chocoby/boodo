@@ -39,6 +39,7 @@ dependencies = [
  "libc",
  "mach2",
  "ratatui",
+ "signal-hook",
  "system-configuration-sys",
 ]
 

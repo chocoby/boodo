@@ -63,8 +63,20 @@ jobs:
           archives=(boodo-*.tar.gz)
           test "${#archives[@]}" -eq 4
           sha256sum "${archives[@]}" > SHA256SUMS
-          if gh release view -- "$GITHUB_REF_NAME" > /dev/null; then
-            gh release upload -- "$GITHUB_REF_NAME" "${archives[@]}" SHA256SUMS
+          files=("${archives[@]}" SHA256SUMS)
+          if names=$(gh release view --json assets --jq '.assets[].name' -- "$GITHUB_REF_NAME"); then
+            missing=()
+            for file in "${files[@]}"; do
+              if grep -Fxq -- "$file" <<< "$names"; then
+                gh release download --pattern "$file" --dir existing -- "$GITHUB_REF_NAME"
+                cmp "$file" "existing/$file"
+              else
+                missing+=("$file")
+              fi
+            done
+            if (( ${#missing[@]} )); then
+              gh release upload -- "$GITHUB_REF_NAME" "${missing[@]}"
+            fi
           else
-            gh release create --verify-tag --generate-notes -- "$GITHUB_REF_NAME" "${archives[@]}" SHA256SUMS
+            gh release create --verify-tag --generate-notes -- "$GITHUB_REF_NAME" "${files[@]}"
           fi
