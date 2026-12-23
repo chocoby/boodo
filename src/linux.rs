@@ -1,17 +1,20 @@
 use crate::metrics::Sample;
-use std::fs::read_to_string;
 
 pub fn sample() -> Option<Sample> {
-    let ipv4 = read_to_string("/proc/net/route").unwrap_or_default();
+    sample_with(|path| std::fs::read_to_string(path).ok())
+}
+
+fn sample_with(read: impl Fn(&str) -> Option<String>) -> Option<Sample> {
+    let ipv4 = read("/proc/net/route").unwrap_or_default();
     let ipv6;
     let name = match route(&ipv4, false) {
         Some(name) => name,
         None => {
-            ipv6 = read_to_string("/proc/net/ipv6_route").ok()?;
+            ipv6 = read("/proc/net/ipv6_route")?;
             route(&ipv6, true)?
         }
     };
-    counters(&read_to_string("/proc/net/dev").ok()?, name)
+    counters(&read("/proc/net/dev")?, name)
 }
 
 fn route(table: &str, ipv6: bool) -> Option<&str> {
@@ -66,14 +69,26 @@ mod tests {
         let v4 = "eth0 00000000 00 0003 0 0 100 00000000
 wlan0 00000000 00 0003 0 0 10 00000000";
         let v6 = "00000000000000000000000000000000 00 00000000000000000000000000000000 00 fe80 00000001 0 0 00000003 eth1";
-        assert_eq!(route(v4, false), Some("wlan0"));
-        assert_eq!(route(v6, true), Some("eth1"));
-        assert_eq!(route("lo 00000000 00 0201 0 0 0 00000000", false), None);
+        let sample = |ipv4: &str| {
+            sample_with(|path| match path {
+                "/proc/net/route" => Some(ipv4.into()),
+                "/proc/net/ipv6_route" => Some(v6.into()),
+                "/proc/net/dev" => Some("wlan0: 1 0 0 0 0 0 0 0 2\neth1: 3 0 0 0 0 0 0 0 4".into()),
+                _ => panic!("unexpected path {path}"),
+            })
+        };
+        assert_eq!(sample(v4).unwrap().name, "wlan0");
+        assert_eq!(
+            sample("lo 00000000 00 0201 0 0 0 00000000").unwrap().name,
+            "eth1"
+        );
     }
 
     #[test]
     fn reads_only_selected_interface() {
-        let s = counters("eth1: 42 1 2 3 4 5 6 7 108 9", "eth1").unwrap();
+        let table = "eth0: 1 0 0 0 0 0 0 0 2\neth1: 42 1 2 3 4 5 6 7 108 9";
+        let s = counters(table, "eth1").unwrap();
         assert_eq!((s.rx, s.tx), (42, 108));
+        assert!(counters(table, "eth2").is_none());
     }
 }

@@ -61,14 +61,20 @@ fn macos_memory() -> Option<u64> {
 
 #[cfg(target_os = "linux")]
 fn linux_memory() -> Option<u64> {
-    let table = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let kb = |key: &str| -> Option<u64> {
-        table.lines().find_map(|line| {
-            let mut fields = line.split_whitespace();
-            (fields.next()? == key).then(|| fields.next()?.parse().ok())?
-        })
-    };
-    kb("MemAvailable:")?.checked_mul(1024)
+    parse_meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?)
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_meminfo(table: &str) -> Option<u64> {
+    let line = table
+        .lines()
+        .find_map(|line| line.strip_prefix("MemAvailable:"))?;
+    let mut fields = line.split_whitespace();
+    let kb = fields.next()?.parse::<u64>().ok()?;
+    if fields.next()? != "kB" {
+        return None;
+    }
+    kb.checked_mul(1024)
 }
 
 /// Bounded history of load samples, one entry per sampling interval.
@@ -124,6 +130,16 @@ impl Meter {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn reads_available_memory_in_bytes() {
+        let table = "MemTotal: 16384 kB\nMemFree: 1024 kB\nMemAvailable:  4096 kB\n";
+        assert_eq!(parse_meminfo(table), Some(4096 * 1024));
+        assert_eq!(parse_meminfo("MemFree: 1024 kB"), None);
+        assert_eq!(parse_meminfo("MemAvailable: invalid kB"), None);
+        assert_eq!(parse_meminfo("MemAvailable: 42 MB"), None);
+        assert_eq!(parse_meminfo("MemAvailable: 18446744073709551615 kB"), None);
+    }
 
     #[test]
     fn history_scales_and_keeps_none_slots() {
