@@ -30,18 +30,45 @@ Press `q` or `Ctrl+C` to quit.
 
 ## Development
 
-Install the latest stable [Rust toolchain](https://rustup.rs/) with Cargo.
-From the repository root, build and run boodo in debug mode:
+Install [mise](https://mise.jdx.dev/), then run `mise install` from the
+repository root to install the Rust toolchain specified in `mise.toml`.
 
 ```sh
-cargo run
+mise install
 ```
 
-To enable terminal title updates, pass the option after `--`:
+### Run locally
+
+Use `mise exec` to build and run boodo in debug mode.
 
 ```sh
-cargo run -- --update-terminal-title
+mise exec -- cargo run
 ```
+
+To enable terminal title updates, pass the option after `--`.
+
+```sh
+mise exec -- cargo run -- --update-terminal-title
+```
+
+### Tests
+
+On macOS, `test:macos` runs the unit and terminal tests on the host.
+
+```sh
+mise run test:macos
+```
+
+With Docker running, you can test in a Linux container or run both suites in parallel.
+
+```sh
+mise run test:linux   # Linux container only
+mise run test         # macOS host and Linux container
+```
+
+The Linux task mounts the repository read-only and caches build artifacts
+and downloaded crates in the `boodo-linux-target` and `boodo-linux-registry`
+Docker volumes.
 
 ## License
 
