@@ -30,47 +30,17 @@ Press `q` or `Ctrl+C` to quit.
 
 ## Development
 
-Install [mise](https://mise.jdx.dev/), then run `mise install` from the
-repository root to install the Rust toolchain specified in `mise.toml`.
+Install [mise](https://mise.jdx.dev/). Linux tests also require Docker.
 
 ```sh
 mise install
-```
-
-### Run locally
-
-Use `mise exec` to build and run boodo in debug mode.
-
-```sh
 mise exec -- cargo run
-```
-
-To enable terminal title updates, pass the option after `--`.
-
-```sh
 mise exec -- cargo run -- --update-terminal-title
+
+mise run test         # Both platforms
+mise run test:macos   # macOS host
+mise run test:linux   # Linux container
 ```
-
-### Tests
-
-On macOS, `test:macos` runs the unit and terminal tests on the host.
-
-```sh
-mise run test:macos
-```
-
-With Docker running, you can test in a Linux container or run both suites in parallel.
-
-```sh
-mise run test:linux   # Linux container only
-mise run test         # macOS host and Linux container
-```
-
-The Linux task builds a local image from Alpine 3.24 with Rust and Cargo
-from Alpine's package repository. Docker caches the toolchain between runs.
-The task mounts the repository read-only and caches build artifacts
-and downloaded crates in the `boodo-linux-target` and `boodo-linux-registry`
-Docker volumes.
 
 ## License
 

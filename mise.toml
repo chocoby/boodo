@@ -10,9 +10,9 @@ description = "Run tests on the macOS host"
 run = "cargo test --locked"
 
 [tasks."test:linux"]
-description = "Run tests in an Alpine Linux container"
+description = "Run tests in a Linux container"
 run = '''
-docker build -t boodo-test:alpine3.24 - <<'EOF'
+docker build -t boodo-test:linux - <<'EOF'
 FROM alpine:3.24
 RUN apk add --no-cache cargo musl-dev
 EOF
@@ -20,5 +20,5 @@ docker run --rm -w /work \
   -v "$PWD:/work:ro" \
   -v boodo-linux-target:/work/target \
   -v boodo-linux-registry:/root/.cargo/registry \
-  boodo-test:alpine3.24 cargo test --locked
+  boodo-test:linux cargo test --locked
 '''
