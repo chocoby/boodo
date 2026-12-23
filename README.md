@@ -66,7 +66,9 @@ mise run test:linux   # Linux container only
 mise run test         # macOS host and Linux container
 ```
 
-The Linux task mounts the repository read-only and caches build artifacts
+The Linux task builds a local image from Alpine 3.24 with Rust and Cargo
+from Alpine's package repository. Docker caches the toolchain between runs.
+The task mounts the repository read-only and caches build artifacts
 and downloaded crates in the `boodo-linux-target` and `boodo-linux-registry`
 Docker volumes.
 
