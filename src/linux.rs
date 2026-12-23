@@ -21,21 +21,28 @@ fn route(table: &str, ipv6: bool) -> Option<&str> {
     table
         .lines()
         .filter_map(|line| {
-            let f: Vec<_> = line.split_whitespace().collect();
+            let mut fields = line.split_whitespace();
             let (name, flags, metric) = if ipv6 {
-                if f.len() < 10
-                    || f[0] != "00000000000000000000000000000000"
-                    || f[1] != "00"
-                    || f[3] != "00"
+                if fields.next()? != "00000000000000000000000000000000"
+                    || fields.next()? != "00"
+                    || fields.nth(1)? != "00"
                 {
                     return None;
                 }
-                (f[9], f[8], u32::from_str_radix(f[5], 16).ok()?)
+                let metric = u32::from_str_radix(fields.nth(1)?, 16).ok()?;
+                let flags = fields.nth(2)?;
+                (fields.next()?, flags, metric)
             } else {
-                if f.len() < 8 || f[1] != "00000000" || f[7] != "00000000" {
+                let name = fields.next()?;
+                if fields.next()? != "00000000" {
                     return None;
                 }
-                (f[0], f[3], f[6].parse().ok()?)
+                let flags = fields.nth(1)?;
+                let metric = fields.nth(2)?.parse().ok()?;
+                if fields.next()? != "00000000" {
+                    return None;
+                }
+                (name, flags, metric)
             };
             let flags = u32::from_str_radix(flags, 16).ok()?;
             // Require RTF_UP and exclude RTF_REJECT (including IPv6 null routes).
@@ -82,6 +89,22 @@ wlan0 00000000 00 0003 0 0 10 00000000";
             sample("lo 00000000 00 0201 0 0 0 00000000").unwrap().name,
             "eth1"
         );
+    }
+
+    #[test]
+    fn skips_incomplete_and_non_default_routes() {
+        let v4 = "eth0 00000000 00 0003 0 0 1
+eth1 00000000 00 0003 0 0 2 00FFFFFF";
+        assert_eq!(route(v4, false), None);
+
+        let zero = "00000000000000000000000000000000";
+        let v6 = format!(
+            "{zero} 00 {zero} 00 fe80 00000001 0 0 00000003
+{zero} 00 {zero} 40 fe80 00000002 0 0 00000003 eth0
+{zero} 00 {zero} 00 fe80 00000010 0 0 00000003 eth1
+{zero} 00 {zero} 00 fe80 0000000a 0 0 00000003 eth2"
+        );
+        assert_eq!(route(&v6, true), Some("eth2"));
     }
 
     #[test]
