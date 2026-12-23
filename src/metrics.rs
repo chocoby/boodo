@@ -17,17 +17,8 @@ pub fn load() -> Option<f64> {
 }
 
 /// Returns available memory in bytes, or None when it cannot be determined.
-pub fn memory() -> Option<u64> {
-    #[cfg(target_os = "macos")]
-    return macos_memory();
-    #[cfg(target_os = "linux")]
-    return linux_memory();
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    return None;
-}
-
 #[cfg(target_os = "macos")]
-fn macos_memory() -> Option<u64> {
+pub fn memory() -> Option<u64> {
     // Available pages approximate Activity Monitor's "Free" + "Inactive"
     // (reclaimable cache): everything that is neither used nor active.
     let mut stats: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
@@ -60,7 +51,7 @@ fn macos_memory() -> Option<u64> {
 }
 
 #[cfg(target_os = "linux")]
-fn linux_memory() -> Option<u64> {
+pub fn memory() -> Option<u64> {
     parse_meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?)
 }
 

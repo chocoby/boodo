@@ -7,16 +7,20 @@ use ratatui::{
     widgets::{Paragraph, Sparkline},
 };
 
-fn rate(mut value: f64) -> String {
-    let mut unit = "B/s";
-    for next in ["kB/s", "MB/s", "GB/s"] {
+fn rate(value: f64) -> String {
+    format_bytes(value, "B/s", &["kB/s", "MB/s", "GB/s"])
+}
+
+fn format_bytes(mut value: f64, base: &str, units: &[&str]) -> String {
+    let mut unit = base;
+    for &next in units {
         if value.round() < 1000. {
             break;
         }
         value /= 1000.;
         unit = next;
     }
-    if value < 9.95 && unit != "B/s" {
+    if value < 9.95 && unit != base {
         format!("{value:.1} {unit}")
     } else {
         format!("{value:.0} {unit}")
@@ -27,23 +31,11 @@ pub fn format_load(load: Option<f64>) -> String {
     load.map_or_else(|| "--".into(), |v| format!("{v:.2}"))
 }
 
-pub fn format_memory(bytes: Option<u64>) -> String {
-    let Some(mut value) = bytes.map(|b| b as f64) else {
-        return "--".into();
-    };
-    let mut unit = "B";
-    for next in ["kB", "MB", "GB", "TB"] {
-        if value.round() < 1000. {
-            break;
-        }
-        value /= 1000.;
-        unit = next;
-    }
-    if value < 9.95 && unit != "B" {
-        format!("{value:.1} {unit}")
-    } else {
-        format!("{value:.0} {unit}")
-    }
+fn format_memory(bytes: Option<u64>) -> String {
+    bytes.map_or_else(
+        || "--".into(),
+        |b| format_bytes(b as f64, "B", &["kB", "MB", "GB", "TB"]),
+    )
 }
 
 pub fn render(
@@ -154,6 +146,7 @@ mod tests {
         assert_eq!(rate(1000.), "1.0 kB/s");
         assert_eq!(rate(1_200_000.), "1.2 MB/s");
         assert_eq!(rate(1e9), "1.0 GB/s");
+        assert_eq!(rate(1e12), "1000 GB/s");
     }
 
     #[test]
